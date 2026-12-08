@@ -1,0 +1,17 @@
+Source: augma-protocol
+Section: libdevel
+Priority: optional
+Maintainer: huggy <augma@huggy.moe>
+Build-Depends: debhelper-compat (= 13), meson, ninja-build, pkg-config
+Standards-Version: 4.6.2
+
+Package: libaugma-protocol-dev
+Architecture: any
+Multi-Arch: same
+Depends: ${misc:Depends}
+Description: Augma binary IPC protocol headers, static libraries, and dump tool
+ Pure C11, zero-external-dependency headers and static archives
+ (libaugma-protocol.a and libaugma-feed.a) implementing the v1 binary
+ AF_UNIX SOCK_STREAM control protocol, SCM_RIGHTS fd framing, canonical
+ sideband wire definitions, and thread-safe broadcast feed carousel cache
+ shared across Augma OSD, players, and data broadcast host.
