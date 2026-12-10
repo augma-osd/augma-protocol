@@ -1,5 +1,5 @@
 #include <augma/protocol/ctl.h>
-#include <augma/protocol/dbcast_ctl.h>
+#include <augma/protocol/plugin_ctl.h>
 #include <augma/protocol/player_ctl.h>
 
 #include <errno.h>
@@ -537,32 +537,32 @@ int augma_pctl_parse_play_url(const void *payload, uint32_t size,
     return 0;
 }
 
-const char *augma_db_key_name(uint32_t key) {
+const char *augma_plugin_key_name(uint32_t key) {
     switch (key) {
-    case AUGMA_DB_KEY_UP:      return "up";
-    case AUGMA_DB_KEY_DOWN:    return "down";
-    case AUGMA_DB_KEY_LEFT:    return "left";
-    case AUGMA_DB_KEY_RIGHT:   return "right";
-    case AUGMA_DB_KEY_ENTER:   return "enter";
-    case AUGMA_DB_KEY_BACK:    return "back";
-    case AUGMA_DB_KEY_DATA:    return "data";
-    case AUGMA_DB_KEY_BLUE:    return "blue";
-    case AUGMA_DB_KEY_RED:     return "red";
-    case AUGMA_DB_KEY_GREEN:   return "green";
-    case AUGMA_DB_KEY_YELLOW:  return "yellow";
-    case AUGMA_DB_KEY_0:       return "0";
-    case AUGMA_DB_KEY_1:       return "1";
-    case AUGMA_DB_KEY_2:       return "2";
-    case AUGMA_DB_KEY_3:       return "3";
-    case AUGMA_DB_KEY_4:       return "4";
-    case AUGMA_DB_KEY_5:       return "5";
-    case AUGMA_DB_KEY_6:       return "6";
-    case AUGMA_DB_KEY_7:       return "7";
-    case AUGMA_DB_KEY_8:       return "8";
-    case AUGMA_DB_KEY_9:       return "9";
-    case AUGMA_DB_KEY_10:      return "10";
-    case AUGMA_DB_KEY_11:      return "11";
-    case AUGMA_DB_KEY_12:      return "12";
+    case AUGMA_PLUGIN_KEY_UP:      return "up";
+    case AUGMA_PLUGIN_KEY_DOWN:    return "down";
+    case AUGMA_PLUGIN_KEY_LEFT:    return "left";
+    case AUGMA_PLUGIN_KEY_RIGHT:   return "right";
+    case AUGMA_PLUGIN_KEY_ENTER:   return "enter";
+    case AUGMA_PLUGIN_KEY_BACK:    return "back";
+    case AUGMA_PLUGIN_KEY_DATA:    return "data";
+    case AUGMA_PLUGIN_KEY_BLUE:    return "blue";
+    case AUGMA_PLUGIN_KEY_RED:     return "red";
+    case AUGMA_PLUGIN_KEY_GREEN:   return "green";
+    case AUGMA_PLUGIN_KEY_YELLOW:  return "yellow";
+    case AUGMA_PLUGIN_KEY_0:       return "0";
+    case AUGMA_PLUGIN_KEY_1:       return "1";
+    case AUGMA_PLUGIN_KEY_2:       return "2";
+    case AUGMA_PLUGIN_KEY_3:       return "3";
+    case AUGMA_PLUGIN_KEY_4:       return "4";
+    case AUGMA_PLUGIN_KEY_5:       return "5";
+    case AUGMA_PLUGIN_KEY_6:       return "6";
+    case AUGMA_PLUGIN_KEY_7:       return "7";
+    case AUGMA_PLUGIN_KEY_8:       return "8";
+    case AUGMA_PLUGIN_KEY_9:       return "9";
+    case AUGMA_PLUGIN_KEY_10:      return "10";
+    case AUGMA_PLUGIN_KEY_11:      return "11";
+    case AUGMA_PLUGIN_KEY_12:      return "12";
     default:                   return NULL;
     }
 }

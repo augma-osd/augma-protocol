@@ -18,7 +18,7 @@ typedef struct {
     uint16_t magic;    /* AUGMA_CTL_MAGIC */
     uint8_t  version;  /* AUGMA_CTL_VERSION */
     uint8_t  n_fds;    /* 0..2 SCM_RIGHTS fds attached to this frame */
-    uint16_t type;     /* AugmaPctlType or AugmaDbctlType */
+    uint16_t type;     /* AugmaPctlType or AugmaPluginCtlType */
     uint16_t flags;    /* reserved = 0 */
     uint32_t seq;      /* session sequence (0 if global/unsequenced) */
     uint32_t size;     /* payload byte count */

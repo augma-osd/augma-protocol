@@ -1,5 +1,5 @@
 #include <augma/protocol/ctl.h>
-#include <augma/protocol/dbcast_ctl.h>
+#include <augma/protocol/plugin_ctl.h>
 #include <augma/protocol/feed.h>
 #include <augma/protocol/player_ctl.h>
 #include <augma/protocol/sideband.h>
@@ -338,7 +338,7 @@ static void *player_thread(void *arg) {
 }
 
 /* --------------------------------------------------------------------------
- * Mock DataBroadcast host thread (models augma-databroadcast)
+ * Mock interactive plugin thread
  * -------------------------------------------------------------------------- */
 
 typedef struct {
@@ -383,18 +383,18 @@ static void *dbcast_thread(void *arg) {
     AugmaCtlReader r;
     augma_ctl_reader_init(&r);
 
-    /* 1. Receive AUGMA_DBCTL_OPEN (+ SCM_RIGHTS feed_fd) */
+    /* 1. Receive AUGMA_PLUGIN_CTL_OPEN (+ SCM_RIGHTS feed_fd) */
     AugmaCtlFrame open_f;
     assert(recv_ctl_frame(&r, da->ctl_fd, &open_f, 2000) == 1);
-    assert(open_f.hdr.type == AUGMA_DBCTL_OPEN);
+    assert(open_f.hdr.type == AUGMA_PLUGIN_CTL_OPEN);
     assert(open_f.hdr.seq == da->expected_seq);
-    assert(open_f.hdr.size == sizeof(AugmaDbctlOpen));
+    assert(open_f.hdr.size == sizeof(AugmaPluginSession));
     assert(open_f.hdr.n_fds == 1 && open_f.fds[0] >= 0);
 
-    AugmaDbctlOpen open_msg;
+    AugmaPluginSession open_msg;
     memcpy(&open_msg, open_f.payload, sizeof(open_msg));
-    assert(open_msg.mode == AUGMA_DB_MODE_B60);
-    assert(open_msg.input_source == AUGMA_DB_SRC_ONAIR);
+    assert(open_msg.stream_format == AUGMA_PLUGIN_STREAM_TLV);
+    assert(open_msg.input_source == AUGMA_PLUGIN_SOURCE_ONAIR);
     assert(open_msg.service_id == 101);
     assert(open_msg.network_id == 4);
     assert(open_msg.has_tsid == 1 && open_msg.transport_stream_id == 0x4010u);
@@ -410,28 +410,28 @@ static void *dbcast_thread(void *arg) {
     /* 2. Receive zero-copy B60 replay directly from Player over brokered feed_fd */
     verify_b60_replay(feed_fd, da->expected_seq, &da->replayed_frames);
 
-    /* 3. Emit AUGMA_DBCTL_READY */
-    assert(send_ctl_retry(da->ctl_fd, AUGMA_DBCTL_READY, da->expected_seq, NULL, 0, NULL, 0) == 0);
+    /* 3. Emit AUGMA_PLUGIN_CTL_READY */
+    assert(send_ctl_retry(da->ctl_fd, AUGMA_PLUGIN_CTL_READY, da->expected_seq, NULL, 0, NULL, 0) == 0);
 
     if (da->exercise_keys_and_rects) {
         /* 4. Receive 12-key sequence: KEY_11 -> KEY_12 -> KEY_DATA */
         const uint32_t expected_keys[3] = {
-            AUGMA_DB_KEY_11,
-            AUGMA_DB_KEY_12,
-            AUGMA_DB_KEY_DATA,
+            AUGMA_PLUGIN_KEY_11,
+            AUGMA_PLUGIN_KEY_12,
+            AUGMA_PLUGIN_KEY_DATA,
         };
         const char *expected_names[3] = { "11", "12", "data" };
 
         for (int i = 0; i < 3; i++) {
             AugmaCtlFrame kf;
             assert(recv_ctl_frame(&r, da->ctl_fd, &kf, 2000) == 1);
-            assert(kf.hdr.type == AUGMA_DBCTL_KEY);
+            assert(kf.hdr.type == AUGMA_PLUGIN_CTL_KEY);
             assert(kf.hdr.seq == da->expected_seq);
             assert(kf.hdr.size == sizeof(uint32_t));
             uint32_t key = 0;
             memcpy(&key, kf.payload, sizeof(key));
             assert(key == expected_keys[i]);
-            const char *kname = augma_db_key_name(key);
+            const char *kname = augma_plugin_key_name(key);
             assert(kname != NULL && strcmp(kname, expected_names[i]) == 0);
             augma_ctl_frame_close_fds(&kf);
             da->keys_received++;
@@ -445,22 +445,22 @@ static void *dbcast_thread(void *arg) {
         AugmaVideoRectMsg v_hidden = { .mode = AUGMA_VRECT_HIDDEN };
         AugmaVideoRectMsg v_reset  = { .mode = AUGMA_VRECT_RESET };
 
-        assert(send_ctl_retry(da->ctl_fd, AUGMA_DBCTL_VIDEO_RECT, da->expected_seq,
+        assert(send_ctl_retry(da->ctl_fd, AUGMA_PLUGIN_CTL_VIDEO_RECT, da->expected_seq,
                               &v_set, sizeof(v_set), NULL, 0) == 0);
-        assert(send_ctl_retry(da->ctl_fd, AUGMA_DBCTL_VIDEO_RECT, da->expected_seq,
+        assert(send_ctl_retry(da->ctl_fd, AUGMA_PLUGIN_CTL_VIDEO_RECT, da->expected_seq,
                               &v_hidden, sizeof(v_hidden), NULL, 0) == 0);
-        assert(send_ctl_retry(da->ctl_fd, AUGMA_DBCTL_VIDEO_RECT, da->expected_seq,
+        assert(send_ctl_retry(da->ctl_fd, AUGMA_PLUGIN_CTL_VIDEO_RECT, da->expected_seq,
                               &v_reset, sizeof(v_reset), NULL, 0) == 0);
 
         /* 6. Emit EXITED(APP) to trigger OSD detach while retaining B60 cache */
-        uint32_t reason = AUGMA_DB_EXIT_APP;
-        assert(send_ctl_retry(da->ctl_fd, AUGMA_DBCTL_EXITED, da->expected_seq,
+        uint32_t reason = AUGMA_PLUGIN_EXIT_APP;
+        assert(send_ctl_retry(da->ctl_fd, AUGMA_PLUGIN_CTL_EXITED, da->expected_seq,
                               &reason, sizeof(reason), NULL, 0) == 0);
     } else {
-        /* Session #2: wait for OSD AUGMA_DBCTL_CLOSE */
+        /* Session #2: wait for OSD AUGMA_PLUGIN_CTL_CLOSE */
         AugmaCtlFrame cf;
         assert(recv_ctl_frame(&r, da->ctl_fd, &cf, 2000) == 1);
-        assert(cf.hdr.type == AUGMA_DBCTL_CLOSE);
+        assert(cf.hdr.type == AUGMA_PLUGIN_CTL_CLOSE);
         assert(cf.hdr.seq == da->expected_seq);
         assert(cf.hdr.size == 0);
         augma_ctl_frame_close_fds(&cf);
@@ -477,11 +477,11 @@ static void *dbcast_thread(void *arg) {
  * OSD Coordinator (main thread) driving the full triangle
  * -------------------------------------------------------------------------- */
 
-static AugmaDbctlOpen make_open_msg(void) {
-    AugmaDbctlOpen m;
+static AugmaPluginSession make_open_msg(void) {
+    AugmaPluginSession m;
     memset(&m, 0, sizeof(m));
-    m.mode = AUGMA_DB_MODE_B60;
-    m.input_source = AUGMA_DB_SRC_ONAIR;
+    m.stream_format = AUGMA_PLUGIN_STREAM_TLV;
+    m.input_source = AUGMA_PLUGIN_SOURCE_ONAIR;
     m.has_program = 1;
     m.has_tsid = 1;
     m.service_id = 101;
@@ -505,9 +505,9 @@ static void open_db_session(int player_ctl_fd, uint32_t player_seq,
     set_cloexec(feed_sv[0]);
     set_cloexec(feed_sv[1]);
 
-    AugmaDbctlOpen open_msg = make_open_msg();
+    AugmaPluginSession open_msg = make_open_msg();
     int db_fds[1] = { feed_sv[0] };
-    assert(send_ctl_retry(db_ctl_fd, AUGMA_DBCTL_OPEN, db_seq,
+    assert(send_ctl_retry(db_ctl_fd, AUGMA_PLUGIN_CTL_OPEN, db_seq,
                           &open_msg, sizeof(open_msg), db_fds, 1) == 0);
     close(feed_sv[0]);
 
@@ -614,13 +614,13 @@ int main(void) {
 
     /* 6. Receive DBCTL_READY after DB host completes zero-copy B60 replay */
     assert(recv_ctl_frame(&db1_reader, db1_sv[0], &dbf, 2000) == 1);
-    assert(dbf.hdr.type == AUGMA_DBCTL_READY && dbf.hdr.seq == 1 && dbf.hdr.size == 0);
+    assert(dbf.hdr.type == AUGMA_PLUGIN_CTL_READY && dbf.hdr.seq == 1 && dbf.hdr.size == 0);
     augma_ctl_frame_close_fds(&dbf);
 
     /* 7. Send 12-key sequence: KEY_11 -> KEY_12 -> KEY_DATA */
-    const uint32_t keys[3] = { AUGMA_DB_KEY_11, AUGMA_DB_KEY_12, AUGMA_DB_KEY_DATA };
+    const uint32_t keys[3] = { AUGMA_PLUGIN_KEY_11, AUGMA_PLUGIN_KEY_12, AUGMA_PLUGIN_KEY_DATA };
     for (int i = 0; i < 3; i++) {
-        assert(send_ctl_retry(db1_sv[0], AUGMA_DBCTL_KEY, 1, &keys[i], sizeof(keys[i]), NULL, 0) == 0);
+        assert(send_ctl_retry(db1_sv[0], AUGMA_PLUGIN_CTL_KEY, 1, &keys[i], sizeof(keys[i]), NULL, 0) == 0);
     }
 
     /* 8. Receive DBCTL_VIDEO_RECT(SET -> HIDDEN -> RESET) and forward to Player as PCTL_VIDEO_RECT */
@@ -631,7 +631,7 @@ int main(void) {
     };
     for (int i = 0; i < 3; i++) {
         assert(recv_ctl_frame(&db1_reader, db1_sv[0], &dbf, 2000) == 1);
-        assert(dbf.hdr.type == AUGMA_DBCTL_VIDEO_RECT && dbf.hdr.seq == 1 &&
+        assert(dbf.hdr.type == AUGMA_PLUGIN_CTL_VIDEO_RECT && dbf.hdr.seq == 1 &&
                dbf.hdr.size == sizeof(AugmaVideoRectMsg));
         AugmaVideoRectMsg vr;
         memcpy(&vr, dbf.payload, sizeof(vr));
@@ -648,10 +648,10 @@ int main(void) {
 
     /* 9. Receive DBCTL_EXITED(APP) -> send PCTL_FEED_DETACH (B60 cache retained!) */
     assert(recv_ctl_frame(&db1_reader, db1_sv[0], &dbf, 2000) == 1);
-    assert(dbf.hdr.type == AUGMA_DBCTL_EXITED && dbf.hdr.seq == 1 && dbf.hdr.size == sizeof(uint32_t));
+    assert(dbf.hdr.type == AUGMA_PLUGIN_CTL_EXITED && dbf.hdr.seq == 1 && dbf.hdr.size == sizeof(uint32_t));
     uint32_t exit_reason = 0;
     memcpy(&exit_reason, dbf.payload, sizeof(exit_reason));
-    assert(exit_reason == AUGMA_DB_EXIT_APP);
+    assert(exit_reason == AUGMA_PLUGIN_EXIT_APP);
     augma_ctl_frame_close_fds(&dbf);
 
     assert(send_ctl_retry(p_sv[0], AUGMA_PCTL_FEED_DETACH, play_seq, NULL, 0, NULL, 0) == 0);
@@ -682,11 +682,11 @@ int main(void) {
     augma_ctl_reader_init(&db2_reader);
 
     assert(recv_ctl_frame(&db2_reader, db2_sv[0], &dbf, 2000) == 1);
-    assert(dbf.hdr.type == AUGMA_DBCTL_READY && dbf.hdr.seq == 2 && dbf.hdr.size == 0);
+    assert(dbf.hdr.type == AUGMA_PLUGIN_CTL_READY && dbf.hdr.seq == 2 && dbf.hdr.size == 0);
     augma_ctl_frame_close_fds(&dbf);
 
     /* 11. DBCTL_CLOSE -> PCTL_FEED_DETACH -> STOP -> clean EOF */
-    assert(send_ctl_retry(db2_sv[0], AUGMA_DBCTL_CLOSE, 2, NULL, 0, NULL, 0) == 0);
+    assert(send_ctl_retry(db2_sv[0], AUGMA_PLUGIN_CTL_CLOSE, 2, NULL, 0, NULL, 0) == 0);
     assert(send_ctl_retry(p_sv[0], AUGMA_PCTL_FEED_DETACH, play_seq, NULL, 0, NULL, 0) == 0);
 
     augma_ctl_reader_destroy(&db2_reader);

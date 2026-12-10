@@ -1,5 +1,5 @@
 #include <augma/protocol/ctl.h>
-#include <augma/protocol/dbcast_ctl.h>
+#include <augma/protocol/plugin_ctl.h>
 #include <augma/protocol/player_ctl.h>
 #include <augma/protocol/sideband.h>
 
@@ -37,12 +37,12 @@ static const char *ctl_type_name(uint16_t type) {
     case AUGMA_PCTL_STREAM_ERROR:   return "PCTL_STREAM_ERROR";
     case AUGMA_PCTL_SESSION_ERROR:  return "PCTL_SESSION_ERROR";
     case AUGMA_PCTL_DESKTOP_CLOSED: return "PCTL_DESKTOP_CLOSED";
-    case AUGMA_DBCTL_OPEN:          return "DBCTL_OPEN";
-    case AUGMA_DBCTL_KEY:           return "DBCTL_KEY";
-    case AUGMA_DBCTL_CLOSE:         return "DBCTL_CLOSE";
-    case AUGMA_DBCTL_READY:         return "DBCTL_READY";
-    case AUGMA_DBCTL_VIDEO_RECT:    return "DBCTL_VIDEO_RECT";
-    case AUGMA_DBCTL_EXITED:        return "DBCTL_EXITED";
+    case AUGMA_PLUGIN_CTL_OPEN:          return "PLUGIN_OPEN";
+    case AUGMA_PLUGIN_CTL_KEY:           return "PLUGIN_KEY";
+    case AUGMA_PLUGIN_CTL_CLOSE:         return "PLUGIN_CLOSE";
+    case AUGMA_PLUGIN_CTL_READY:         return "PLUGIN_READY";
+    case AUGMA_PLUGIN_CTL_VIDEO_RECT:    return "PLUGIN_VIDEO_RECT";
+    case AUGMA_PLUGIN_CTL_EXITED:        return "PLUGIN_EXITED";
     default:                        return "UNKNOWN";
     }
 }
@@ -115,7 +115,7 @@ static void dump_ctl_frame(const AugmaCtlFrame *f) {
         }
         break;
     case AUGMA_PCTL_VIDEO_RECT:
-    case AUGMA_DBCTL_VIDEO_RECT:
+    case AUGMA_PLUGIN_CTL_VIDEO_RECT:
         if (f->hdr.size == sizeof(AugmaVideoRectMsg)) {
             AugmaVideoRectMsg m;
             memcpy(&m, f->payload, sizeof(m));
@@ -162,25 +162,25 @@ static void dump_ctl_frame(const AugmaCtlFrame *f) {
             printf(" code=\"%s\" detail=\"%s\"", m.code, m.detail);
         }
         break;
-    case AUGMA_DBCTL_OPEN:
-        if (f->hdr.size == sizeof(AugmaDbctlOpen)) {
-            AugmaDbctlOpen m;
+    case AUGMA_PLUGIN_CTL_OPEN:
+        if (f->hdr.size == sizeof(AugmaPluginSession)) {
+            AugmaPluginSession m;
             memcpy(&m, f->payload, sizeof(m));
             m.title[sizeof(m.title) - 1] = '\0';
             printf(" mode=%u src=%u sid=%u nid=%u tsid=%" PRIu32 " title=\"%s\"",
-                   m.mode, m.input_source, m.service_id, m.network_id,
+                   m.stream_format, m.input_source, m.service_id, m.network_id,
                    m.transport_stream_id, m.title);
         }
         break;
-    case AUGMA_DBCTL_KEY:
+    case AUGMA_PLUGIN_CTL_KEY:
         if (f->hdr.size == sizeof(uint32_t)) {
             uint32_t k = 0;
             memcpy(&k, f->payload, sizeof(k));
-            const char *name = augma_db_key_name(k);
+            const char *name = augma_plugin_key_name(k);
             printf(" key=%" PRIu32 "(%s)", k, name ? name : "invalid");
         }
         break;
-    case AUGMA_DBCTL_EXITED:
+    case AUGMA_PLUGIN_CTL_EXITED:
         if (f->hdr.size == sizeof(uint32_t)) {
             uint32_t reason = 0;
             memcpy(&reason, f->payload, sizeof(reason));

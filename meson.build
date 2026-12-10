@@ -1,5 +1,5 @@
 project('augma-protocol', 'c',
-  version : '1.0.0',
+  version : '1.1.0',
   license : 'MIT',
   default_options : [
     'prefix=/usr',
@@ -22,7 +22,7 @@ install_headers(
   'include/augma/protocol/ctl.h',
   'include/augma/protocol/sideband.h',
   'include/augma/protocol/player_ctl.h',
-  'include/augma/protocol/dbcast_ctl.h',
+  'include/augma/protocol/plugin_ctl.h',
   'include/augma/protocol/feed.h',
   subdir : 'augma/protocol',
 )

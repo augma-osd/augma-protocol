@@ -1,5 +1,5 @@
 #include <augma/protocol/ctl.h>
-#include <augma/protocol/dbcast_ctl.h>
+#include <augma/protocol/plugin_ctl.h>
 #include <augma/protocol/player_ctl.h>
 #include <augma/protocol/sideband.h>
 
@@ -27,7 +27,7 @@ static void test_struct_sizes(void) {
     assert(sizeof(AugmaPctlClock) == 24);
     assert(sizeof(AugmaPctlAudioStatus) == 4);
     assert(sizeof(AugmaPctlError) == 256);
-    assert(sizeof(AugmaDbctlOpen) == 712);
+    assert(sizeof(AugmaPluginSession) == 712);
     assert(sizeof(AugmaSidebandHdr) == 8);
     assert(sizeof(AugmaSbFile) == 20);
 }
@@ -249,28 +249,28 @@ static void test_play_url_codec(void) {
 }
 
 static void test_dbctl_and_key_names(void) {
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_UP), "up") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_ENTER), "enter") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_DATA), "data") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_0), "0") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_DIGIT_0), "0") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_9), "9") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_10), "10") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_11), "11") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_12), "12") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_DIGIT_11), "11") == 0);
-    assert(strcmp(augma_db_key_name(AUGMA_DB_KEY_DIGIT_12), "12") == 0);
-    assert(augma_db_key_name(0) == NULL);
-    assert(augma_db_key_name(999) == NULL);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_UP), "up") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_ENTER), "enter") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_DATA), "data") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_0), "0") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_DIGIT_0), "0") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_9), "9") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_10), "10") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_11), "11") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_12), "12") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_DIGIT_11), "11") == 0);
+    assert(strcmp(augma_plugin_key_name(AUGMA_PLUGIN_KEY_DIGIT_12), "12") == 0);
+    assert(augma_plugin_key_name(0) == NULL);
+    assert(augma_plugin_key_name(999) == NULL);
 
     int sv[2];
     make_pair(sv);
     int fp[2];
     make_pair(fp);
 
-    AugmaDbctlOpen open_msg = {0};
-    open_msg.mode = AUGMA_DB_MODE_B60;
-    open_msg.input_source = AUGMA_DB_SRC_ONAIR;
+    AugmaPluginSession open_msg = {0};
+    open_msg.stream_format = AUGMA_PLUGIN_STREAM_TLV;
+    open_msg.input_source = AUGMA_PLUGIN_SOURCE_ONAIR;
     open_msg.has_program = 1;
     open_msg.has_tsid = 1;
     open_msg.service_id = 101;
@@ -283,16 +283,23 @@ static void test_dbctl_and_key_names(void) {
     strcpy(open_msg.synopsis, "Evening news");
 
     int fds[1] = { fp[0] };
-    assert(augma_ctl_send(sv[0], AUGMA_DBCTL_OPEN, 3, &open_msg, sizeof(open_msg), fds, 1) == 0);
+    assert(augma_ctl_send(sv[0], AUGMA_PLUGIN_CTL_OPEN, 3, &open_msg, sizeof(open_msg), fds, 1) == 0);
 
     AugmaCtlReader r;
     augma_ctl_reader_init(&r);
     AugmaCtlFrame f;
     assert(augma_ctl_reader_Step(&r, sv[1], &f) == 1);
-    assert(f.hdr.type == AUGMA_DBCTL_OPEN && f.hdr.n_fds == 1 && f.hdr.size == sizeof(open_msg));
-    AugmaDbctlOpen got;
+    assert(f.hdr.type == AUGMA_PLUGIN_CTL_OPEN && f.hdr.n_fds == 1 && f.hdr.size == sizeof(open_msg));
+    AugmaPluginSession got;
     memcpy(&got, f.payload, sizeof(got));
-    assert(got.mode == AUGMA_DB_MODE_B60 && got.service_id == 101 && strcmp(got.title, "News") == 0);
+    assert(got.stream_format == AUGMA_PLUGIN_STREAM_TLV && got.service_id == 101 && strcmp(got.title, "News") == 0);
+    augma_ctl_frame_close_fds(&f);
+
+    assert(augma_ctl_send(sv[0], AUGMA_PLUGIN_CTL_OPEN, 4, &open_msg, sizeof(open_msg), NULL, 0) == 0);
+    assert(augma_ctl_reader_step(&r, sv[1], &f) == 1);
+    assert(f.hdr.type == AUGMA_PLUGIN_CTL_OPEN && f.hdr.n_fds == 0 && f.hdr.seq == 4);
+    memcpy(&got, f.payload, sizeof(got));
+    assert(got.service_id == 101 && got.event_id == 12345);
     augma_ctl_frame_close_fds(&f);
 
     augma_ctl_reader_destroy(&r);
