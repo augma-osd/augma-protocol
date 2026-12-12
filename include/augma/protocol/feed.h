@@ -59,6 +59,11 @@ void augma_feed_push_ts(AugmaFeed *f, const uint8_t *pkt188);
  * Never buffers when detached. */
 void augma_feed_push_ts_bytes(AugmaFeed *f, const uint8_t *data, size_t size);
 
+/* Caption tracks are cached across attach; caption data is live only. */
+void augma_feed_caption_track(AugmaFeed *f, uint64_t id, uint16_t component_tag, bool removed);
+void augma_feed_caption_data(AugmaFeed *f, uint64_t id, uint8_t timing_mode,
+                             uint8_t data_type, bool text, const void *data, size_t size);
+
 /* Push a B60 file/directory/entry event:
  *   sb_type in { AUGMA_SB_FILE, AUGMA_SB_FILE_REMOVED, AUGMA_SB_APP_ENTRY,
  *                AUGMA_SB_DIR_READY, AUGMA_SB_DIR_REMOVE }.

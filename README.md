@@ -7,6 +7,10 @@ the data-broadcast host.
 - `augma-feed`: broadcast carousel cache and feed writer.
 - `augma-proto-dump`: inspect control and sideband streams.
 
+B60 feeds carry the current caption component tags and live timed-text documents
+and resources. Interactive hosts report caption subscriptions to the OSD so the
+application and native caption renderer do not display the same captions twice.
+
 ## Build
 
 Requires Meson, Ninja and a C compiler. The feed library uses POSIX threads.

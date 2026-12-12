@@ -19,6 +19,7 @@ typedef enum {
     AUGMA_PLUGIN_CTL_READY      = 0x0401u,
     AUGMA_PLUGIN_CTL_VIDEO_RECT = 0x0402u,
     AUGMA_PLUGIN_CTL_EXITED     = 0x0403u,
+    AUGMA_PLUGIN_CTL_CAPTION_SUBSCRIPTION = 0x0404u,
 } AugmaPluginCtlType;
 
 typedef enum {

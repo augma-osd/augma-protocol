@@ -24,6 +24,8 @@ typedef enum {
     AUGMA_SB_APP_ENTRY    = 11,
     AUGMA_SB_DIR_READY    = 12,
     AUGMA_SB_DIR_REMOVE   = 13,
+    AUGMA_SB_CAPTION_TRACK = 14,
+    AUGMA_SB_CAPTION_DATA  = 15,
 } AugmaSidebandType;
 
 typedef struct {
@@ -47,6 +49,19 @@ typedef struct {
     uint64_t id;
     char     language[48];
 } AugmaSbTrack;
+
+typedef struct {
+    uint64_t id;
+    uint16_t component_tag;
+    uint8_t removed;
+} AugmaSbCaptionTrack;
+
+typedef struct {
+    uint16_t component_tag;
+    uint8_t timing_mode;
+    uint8_t data_type;
+    uint8_t text;
+} AugmaSbCaptionData;
 
 typedef struct {
     uint64_t id;

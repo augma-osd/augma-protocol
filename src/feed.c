@@ -45,6 +45,11 @@ typedef struct FeedFileEntry {
     struct FeedFileEntry *next;
 } FeedFileEntry;
 
+typedef struct FeedCaptionTrack {
+    AugmaSbCaptionTrack track;
+    struct FeedCaptionTrack *next;
+} FeedCaptionTrack;
+
 struct AugmaFeed {
     pthread_mutex_t mu;
     size_t          max_cache_bytes;
@@ -57,6 +62,8 @@ struct AugmaFeed {
     FeedFileEntry  *file_buckets[AUGMA_FEED_FILE_BUCKETS];
     FeedFileEntry  *file_head;
     FeedFileEntry  *file_tail;
+
+    FeedCaptionTrack *caption_tracks;
 
     bool            has_entry;
     uint32_t        entry_ctx;
@@ -152,6 +159,29 @@ static void flush_tx_locked(AugmaFeed *f) {
         /* Peer closed or fatal write error (EPIPE/ECONNRESET): detach while keeping B60 cache. */
         detach_locked(f);
         break;
+    }
+}
+
+static void enqueue_caption_locked(AugmaFeed *f, uint32_t type,
+                                   const void *header, size_t header_size,
+                                   const void *data, size_t size) {
+    if (f->fd < 0) return;
+    if (size > UINT32_MAX - header_size) return;
+    AugmaSidebandHdr frame = { type, (uint32_t)(header_size + size) };
+    if (tx_append_locked(f, &frame, sizeof(frame)) < 0 ||
+        tx_append_locked(f, header, header_size) < 0 ||
+        (size && tx_append_locked(f, data, size) < 0)) {
+        detach_locked(f);
+        return;
+    }
+    flush_tx_locked(f);
+}
+
+static void clear_caption_tracks_locked(AugmaFeed *f) {
+    while (f->caption_tracks) {
+        FeedCaptionTrack *next = f->caption_tracks->next;
+        free(f->caption_tracks);
+        f->caption_tracks = next;
     }
 }
 
@@ -548,6 +578,7 @@ static void push_ts_bytes_locked(AugmaFeed *f, const uint8_t *data, size_t size)
 static void reset_locked(AugmaFeed *f, bool files_only) {
     clear_cache_locked(f);
     if (!files_only) {
+        clear_caption_tracks_locked(f);
         f->ts_head = 0;
         f->ts_len  = 0;
     } else {
@@ -582,6 +613,7 @@ void augma_feed_free(AugmaFeed *f) {
     pthread_mutex_lock(&f->mu);
     detach_locked(f);
     clear_cache_locked(f);
+    clear_caption_tracks_locked(f);
     free(f->tx_buf);
     f->tx_buf = NULL;
     f->tx_cap = 0;
@@ -611,6 +643,9 @@ int augma_feed_attach(AugmaFeed *f, int fd) {
         detach_locked(f);
     }
     f->fd = fd;
+
+    for (FeedCaptionTrack *t = f->caption_tracks; t && f->fd >= 0; t = t->next)
+        enqueue_caption_locked(f, AUGMA_SB_CAPTION_TRACK, &t->track, sizeof(t->track), NULL, 0);
 
     /* Deterministic snapshot replay order: DIR_READY -> FILE -> APP_ENTRY */
     for (FeedDirEntry *d = f->dir_head; d && f->fd >= 0; d = d->next) {
@@ -712,6 +747,42 @@ void augma_feed_push_ts_bytes(AugmaFeed *f, const uint8_t *data, size_t size) {
     if (!f || !data || size == 0) return;
     pthread_mutex_lock(&f->mu);
     push_ts_bytes_locked(f, data, size);
+    pthread_mutex_unlock(&f->mu);
+}
+
+void augma_feed_caption_track(AugmaFeed *f, uint64_t id, uint16_t tag, bool removed) {
+    if (!f) return;
+    pthread_mutex_lock(&f->mu);
+    FeedCaptionTrack **slot = &f->caption_tracks;
+    while (*slot && (*slot)->track.id != id) slot = &(*slot)->next;
+    if (removed) {
+        if (*slot) {
+            FeedCaptionTrack *old = *slot;
+            *slot = old->next;
+            old->track.removed = 1;
+            enqueue_caption_locked(f, AUGMA_SB_CAPTION_TRACK, &old->track, sizeof(old->track), NULL, 0);
+            free(old);
+        }
+    } else {
+        if (!*slot) *slot = calloc(1, sizeof(**slot));
+        if (*slot) {
+            (*slot)->track = (AugmaSbCaptionTrack){ .id = id, .component_tag = tag };
+            enqueue_caption_locked(f, AUGMA_SB_CAPTION_TRACK, &(*slot)->track, sizeof((*slot)->track), NULL, 0);
+        }
+    }
+    pthread_mutex_unlock(&f->mu);
+}
+
+void augma_feed_caption_data(AugmaFeed *f, uint64_t id, uint8_t timing_mode,
+                             uint8_t data_type, bool text, const void *data, size_t size) {
+    if (!f || !data) return;
+    pthread_mutex_lock(&f->mu);
+    for (FeedCaptionTrack *t = f->caption_tracks; t; t = t->next) {
+        if (t->track.id != id) continue;
+        AugmaSbCaptionData header = { t->track.component_tag, timing_mode, data_type, text };
+        enqueue_caption_locked(f, AUGMA_SB_CAPTION_DATA, &header, sizeof(header), data, size);
+        break;
+    }
     pthread_mutex_unlock(&f->mu);
 }
 
